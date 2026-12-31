@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>字幕編集エディタ</title>
+<meta name="description" content="動画とSRTファイルを読み込んで、ブラウザ上で字幕を修正できる無料ツール。ファイルはサーバーに送信されません。">
+<style>
+  :root{
+    --bg:#f4f5f7; --panel:#fff; --ink:#1c1e21; --muted:#6b7280;
+    --accent:#2563eb; --accent-ink:#fff; --border:#d9dde3;
+    --danger:#dc2626; --warn-bg:#fff7e0; --active-bg:#e3ecfd;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;background:var(--bg);color:var(--ink);font-size:15px;line-height:1.5}
+  header{background:#111827;color:#fff;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  header h1{font-size:18px;margin:0 12px 0 0}
+  header .privacy{font-size:12px;color:#c7cedb}
+  .toolbar{background:var(--panel);border-bottom:1px solid var(--border);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button,.btn{appearance:none;border:1px solid var(--border);background:#fff;color:var(--ink);border-radius:8px;padding:7px 12px;font-size:14px;cursor:pointer;display:inline-block}
+  button:hover,.btn:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+  button.primary:hover{opacity:.9;color:var(--accent-ink)}
+  button:disabled{opacity:.4;cursor:default}
+  input[type="text"],input[type="search"],select,textarea{border:1px solid var(--border);border-radius:8px;padding:7px 9px;font-size:14px;background:#fff;color:var(--ink)}
+  label{font-size:13px;color:var(--muted);display:inline-flex;gap:5px;align-items:center}
+  main{display:grid;grid-template-columns:minmax(320px,5fr) minmax(340px,7fr);gap:14px;padding:14px 16px;align-items:start}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:12px;padding:14px}
+  .panel h2{font-size:15px;margin:0 0 10px}
+  .video-wrap{position:relative;background:#000;border-radius:10px;overflow:hidden;aspect-ratio:16/9;display:flex;align-items:center;justify-content:center}
+  video{width:100%;height:100%;display:block}
+  .video-empty{color:#9ca3af;font-size:14px;text-align:center;padding:20px;position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
+  .overlay{position:absolute;left:4%;right:4%;bottom:6%;text-align:center;pointer-events:none}
+  .overlay span{display:inline-block;background:rgba(0,0,0,.65);color:#fff;font-size:clamp(15px,2.6vw,24px);font-weight:700;line-height:1.45;padding:2px 12px;border-radius:6px;white-space:pre-wrap}
+  .controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+  .drop-hint{border:2px dashed var(--border);border-radius:10px;padding:12px;text-align:center;color:var(--muted);font-size:13px;margin-top:10px}
+  body.dragging .drop-hint{border-color:var(--accent);color:var(--accent);background:var(--active-bg)}
+  .stats{font-size:13px;color:var(--muted);margin-top:8px}
+  details{margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+  summary{cursor:pointer;font-size:14px;font-weight:600}
+  details textarea{width:100%;min-height:90px;margin-top:8px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px}
+  .cue-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+  .cue-tools input[type="search"]{flex:1;min-width:140px}
+  #cueList{display:flex;flex-direction:column;gap:8px;max-height:calc(100vh - 250px);overflow:auto;padding-right:2px}
+  .cue{border:1px solid var(--border);border-radius:10px;padding:8px 10px;background:#fff}
+  .cue.active{background:var(--active-bg);border-color:var(--accent)}
+  .cue.flagged{border-left:4px solid #f59e0b}
+  .cue-top{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+  .cue-top .num{font-weight:700;color:var(--ink);min-width:2.2em}
+  .cue-top input{width:118px;padding:4px 6px;font-size:12px;font-family:ui-monospace,Menlo,Consolas,monospace}
+  .cue-top button{padding:3px 8px;font-size:12px;border-radius:6px}
+  .cue textarea{width:100%;border:none;resize:vertical;min-height:42px;padding:6px 2px;font-size:15px;background:transparent}
+  .cue textarea:focus{outline:2px solid var(--accent);border-radius:6px}
+  .empty{color:var(--muted);text-align:center;padding:28px 10px;font-size:14px}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#111827;color:#fff;padding:10px 18px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .25s;z-index:50;max-width:92vw;text-align:center}
+  .toast.show{opacity:1}
+  footer{padding:6px 16px 26px;color:var(--muted);font-size:12px}
+  @media (max-width:860px){
+    main{grid-template-columns:1fr;padding:10px}
+    #cueList{max-height:none;overflow:visible}
+    .cue-top input{width:104px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>字幕編集エディタ</h1>
+  <span class="privacy">動画もSRTもこの端末の中だけで処理します。サーバーには送信されません</span>
+</header>
+
+<div class="toolbar">
+  <label class="btn">🎬 動画を開く<input type="file" id="videoFile" accept="video/*" hidden></label>
+  <label class="btn">📄 SRTを開く<input type="file" id="srtFile" accept=".srt,text/plain" hidden></label>
+  <button id="sampleBtn" type="button">サンプルSRTを読み込む</button>
+  <input type="text" id="projectName" value="字幕プロジェクト" aria-label="プロジェクト名" style="width:170px">
+  <button id="undoBtn" type="button" disabled>↩ 元に戻す</button>
+  <button id="redoBtn" type="button" disabled>↪ やり直す</button>
+  <button id="exportSrtBtn" class="primary" type="button">SRTを書き出す</button>
+  <button id="exportJsonBtn" type="button">プロジェクトを保存(JSON)</button>
+  <label class="btn">JSONを開く<input type="file" id="jsonFile" accept=".json,application/json" hidden></label>
+  <button id="newBtn" type="button">新規</button>
+</div>
+
+<main>
+  <section class="panel">
+    <h2>動画プレビュー</h2>
+    <div class="video-wrap">
+      <video id="video" controls playsinline></video>
+      <div class="video-empty" id="videoEmpty">動画ファイルを開くか、ここへドラッグ＆ドロップ</div>
+      <div class="overlay" id="overlay"><span id="overlayText" hidden></span></div>
+    </div>
+    <div class="controls">
+      <label>再生速度
+        <select id="rate">
+          <option value="0.5">0.5倍</option>
+          <option value="0.75">0.75倍</option>
+          <option value="1" selected>1倍</option>
+          <option value="1.25">1.25倍</option>
+          <option value="1.5">1.5倍</option>
+          <option value="2">2倍</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="overlayToggle" checked> 字幕を動画に重ねる</label>
+      <label><input type="checkbox" id="scrollToggle" checked> 再生位置へ自動スクロール</label>
+      <span class="stats" id="timeLabel">0:00.0</span>
+    </div>
+    <div class="drop-hint">動画・SRT・プロジェクトJSONをこのページへドラッグ＆ドロップでも読み込めます</div>
+    <div class="stats" id="stats"></div>
+
+    <details>
+      <summary>SRTを貼り付けて読み込む</summary>
+      <textarea id="pasteArea" placeholder="1&#10;00:00:01,000 --> 00:00:03,000&#10;字幕の本文"></textarea>
+      <div class="controls"><button id="pasteBtn" type="button">貼り付けたSRTを読み込む</button></div>
+    </details>
+
+    <details>
+      <summary>一括整理（フィラー・読点・表記置換）</summary>
+      <p class="stats">実行前に件数を確認します。取り消しは「元に戻す」でできます。</p>
+      <div class="controls">
+        <button id="fillerBtn" type="button">相槌・フィラーだけのキューを削除</button>
+        <button id="punctBtn" type="button">文末の読点（。）を除去</button>
+        <button id="replaceBtn" type="button">表記置換を適用</button>
+      </div>
+      <label style="display:block;margin-top:10px">フィラー一覧（1行に1つ。本文がこれだけのキューが削除対象）</label>
+      <textarea id="fillerList"></textarea>
+      <label style="display:block;margin-top:10px">表記置換ルール（1行に「置換前 =&gt; 置換後」）</label>
+      <textarea id="replaceList" placeholder="例）出来る =&gt; できる"></textarea>
+    </details>
+  </section>
+
+  <section class="panel">
+    <h2>字幕キュー</h2>
+    <div class="cue-tools">
+      <input type="search" id="search" placeholder="本文を検索">
+      <label><input type="checkbox" id="flaggedOnly"> 要確認だけ（○○・？を含む）</label>
+      <button id="addCueBtn" type="button">＋ キューを追加</button>
+      <button id="sortBtn" type="button">開始時刻順に並べ替え</button>
+    </div>
+    <div id="cueList"></div>
+  </section>
+</main>
+
+<footer>
+  対応ブラウザで再生できる動画形式（MP4 / WebMなど）が対象です。MOVやHEVCは端末・ブラウザにより再生できない場合があります。
+  字幕を動画へ焼き込む機能はありません。書き出したSRTをYouTubeの字幕や編集ソフトに取り込んでください。
+  編集内容はこのブラウザに自動保存されます。
+</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+
+/* ---------- pure helpers (also testable outside the browser) ---------- */
+function pad(n, w){ return String(n).padStart(w || 2, "0"); }
+
+function formatSrtTime(ms){
+  ms = Math.max(0, Math.round(ms));
+  var h = Math.floor(ms / 3600000);
+  var m = Math.floor((ms % 3600000) / 60000);
+  var s = Math.floor((ms % 60000) / 1000);
+  var milli = ms % 1000;
+  return pad(h) + ":" + pad(m) + ":" + pad(s) + "," + pad(milli, 3);
+}
+
+function parseTimeInput(str){
+  if (str == null) return null;
+  str = String(str).trim().replace(".", ",");
+  if (!str) return null;
+  var m = str.match(/^(?:(\d+):)?([0-5]?\d):([0-5]?\d)(?:,(\d{1,3}))?$/);
+  if (m){
+    return ((+m[1] || 0) * 3600 + (+m[2]) * 60 + (+m[3])) * 1000 +
+      (+((m[4] || "0").padEnd(3, "0")));
+  }
+  var sec = Number(str.replace(",", "."));
+  if (isFinite(sec) && sec >= 0) return Math.round(sec * 1000);
+  return null;
+}
+
+function parseSRT(text){
+  var cues = [];
+  if (!text) return cues;
+  text = String(text).replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  var blocks = text.split(/\n\s*\n/);
+  blocks.forEach(function(block){
+    var lines = block.split("\n").filter(function(l, i, a){
+      return !(i === 0 && l.trim() === "");
+    });
+    if (!lines.length) return;
+    var timeIdx = -1;
+    for (var i = 0; i < lines.length; i++){
+      if (lines[i].indexOf("-->") !== -1){ timeIdx = i; break; }
+    }
+    if (timeIdx === -1) return;
+    var parts = lines[timeIdx].split("-->");
+    var start = parseTimeInput(parts[0]);
+    var end = parseTimeInput((parts[1] || "").trim().split(/\s+/)[0]);
+    if (start == null || end == null) return;
+    var body = lines.slice(timeIdx + 1).join("\n").trim();
+    cues.push({ start: start, end: Math.max(end, start), text: body });
+  });
+  cues.sort(function(a, b){ return a.start - b.start; });
+  return cues;
+}
+
+function serializeSRT(cues){
+  return cues.map(function(c, i){
+    return (i + 1) + "\n" + formatSrtTime(c.start) + " --> " + formatSrtTime(c.end) +
+      "\n" + (c.text || "") + "\n";
+  }).join("\n");
+}
+
+function isFlagged(text){
+  return /○○|？|\?/.test(text || "");
+}
+
+var SAMPLE_SRT = [
+  "1",
+  "00:00:00,500 --> 00:00:03,000",
+  "これはサンプルの字幕です",
+  "",
+  "2",
+  "00:00:03,500 --> 00:00:06,000",
+  "ええ",
+  "",
+  "3",
+  "00:00:06,500 --> 00:00:10,000",
+  "動画とSRTを読み込むと、ここで本文や時刻を直せます。",
+  "",
+  "4",
+  "00:00:10,500 --> 00:00:14,000",
+  "聞き取れない所は○○のように残しておくと、要確認フィルターで拾えます",
+  "",
+  "5",
+  "00:00:14,500 --> 00:00:18,000",
+  "直し終わったらSRTを書き出してください",
+  ""
+].join("\n");
+
+var DEFAULT_FILLERS = ["ええ","うん","ああ","えー","あのー","そのー","まあ","うーん","はいはい","そうですね"];
+
+/* ---------- app ---------- */
+var STORAGE_KEY = "subtitle-editor-v1";
+var state = {
+  name: "字幕プロジェクト",
+  cues: [],
+  fillers: DEFAULT_FILLERS.slice(),
+  replacements: []
+};
+var undoStack = [], redoStack = [];
+var activeId = null;
+var nextId = 1;
+var els = {};
+
+function withIds(cues){
+  return cues.map(function(c){
+    return { id: nextId++, start: c.start, end: c.end, text: c.text || "" };
+  });
+}
+function snapshot(){
+  return JSON.stringify({ name: state.name, cues: state.cues });
+}
+function pushUndo(){
+  undoStack.push(snapshot());
+  if (undoStack.length > 100) undoStack.shift();
+  redoStack = [];
+  syncUndoButtons();
+}
+function restore(json){
+  var data = JSON.parse(json);
+  state.name = data.name;
+  state.cues = data.cues;
+  els.projectName.value = state.name;
+  renderCues();
+  saveSoon();
+}
+function syncUndoButtons(){
+  els.undoBtn.disabled = !undoStack.length;
+  els.redoBtn.disabled = !redoStack.length;
+}
+var saveTimer = null;
+function saveSoon(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(function(){
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        name: state.name, cues: state.cues,
+        fillers: state.fillers, replacements: state.replacements
+      }));
+    }catch(e){ /* storage full or unavailable: editing still works */ }
+  }, 300);
+}
+function toast(msg){
+  els.toast.textContent = msg;
+  els.toast.classList.add("show");
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function(){ els.toast.classList.remove("show"); }, 2600);
+}
+function download(filename, content, type){
+  var blob = new Blob([content], { type: type || "text/plain;charset=utf-8" });
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function fmtClock(ms){
+  var s = ms / 1000;
+  return Math.floor(s / 60) + ":" + pad(Math.floor(s % 60)) + "." + Math.floor((s % 1) * 10);
+}
+
+function visibleCues(){
+  var q = els.search.value.trim();
+  var flaggedOnly = els.flaggedOnly.checked;
+  return state.cues.filter(function(c){
+    if (flaggedOnly && !isFlagged(c.text)) return false;
+    if (q && c.text.indexOf(q) === -1) return false;
+    return true;
+  });
+}
+
+function renderCues(){
+  var list = els.cueList;
+  list.innerHTML = "";
+  var vis = visibleCues();
+  if (!state.cues.length){
+    list.innerHTML = '<div class="empty">SRTファイルを読み込むか、サンプルを読み込んでください</div>';
+  } else if (!vis.length){
+    list.innerHTML = '<div class="empty">条件に合うキューがありません</div>';
+  }
+  vis.forEach(function(cue){
+    var idx = state.cues.indexOf(cue);
+    var row = document.createElement("div");
+    row.className = "cue" + (cue.id === activeId ? " active" : "") + (isFlagged(cue.text) ? " flagged" : "");
+    row.dataset.id = cue.id;
+
+    var top = document.createElement("div");
+    top.className = "cue-top";
+    top.innerHTML =
+      '<span class="num">' + (idx + 1) + '</span>' +
+      '<input class="start" value="' + formatSrtTime(cue.start) + '" aria-label="開始時刻">' +
+      '<span>→</span>' +
+      '<input class="end" value="' + formatSrtTime(cue.end) + '" aria-label="終了時刻">' +
+      '<button type="button" data-act="seek" title="この時刻へ移動">▶</button>' +
+      '<button type="button" data-act="split" title="真ん中で分割">分割</button>' +
+      '<button type="button" data-act="merge" title="次のキューと結合">結合</button>' +
+      '<button type="button" data-act="add" title="下に追加">＋</button>' +
+      '<button type="button" data-act="del" title="削除">削除</button>';
+    row.appendChild(top);
+
+    var ta = document.createElement("textarea");
+    ta.value = cue.text;
+    ta.rows = Math.max(1, cue.text.split("\n").length);
+    ta.setAttribute("aria-label", "字幕本文");
+    row.appendChild(ta);
+
+    ta.addEventListener("change", function(){
+      if (ta.value === cue.text) return;
+      pushUndo();
+      cue.text = ta.value;
+      row.classList.toggle("flagged", isFlagged(cue.text));
+      updateStats(); saveSoon();
+    });
+    ["start", "end"].forEach(function(key){
+      var input = top.querySelector("." + key);
+      input.addEventListener("change", function(){
+        var v = parseTimeInput(input.value);
+        if (v == null){ input.value = formatSrtTime(cue[key]); toast("時刻の形式が読み取れませんでした"); return; }
+        if (v === cue[key]) return;
+        pushUndo();
+        cue[key] = v;
+        if (cue.end < cue.start) cue.end = cue.start;
+        input.value = formatSrtTime(cue[key]);
+        saveSoon();
+      });
+    });
+    top.addEventListener("click", function(ev){
+      var btn = ev.target.closest("button[data-act]");
+      if (!btn) return;
+      var act = btn.dataset.act;
+      if (act === "seek"){
+        els.video.currentTime = cue.start / 1000;
+        els.video.play().catch(function(){});
+      } else if (act === "split"){
+        pushUndo();
+        var mid = Math.round((cue.start + cue.end) / 2);
+        var text = cue.text;
+        var cut = text.indexOf("\n");
+        var first, second;
+        if (cut !== -1){ first = text.slice(0, cut); second = text.slice(cut + 1); }
+        else { var half = Math.ceil(text.length / 2); first = text.slice(0, half); second = text.slice(half); }
+        var origEnd = cue.end;
+        cue.end = mid; cue.text = first;
+        state.cues.splice(idx + 1, 0, { id: nextId++, start: mid, end: origEnd, text: second });
+        renderCues(); saveSoon();
+      } else if (act === "merge"){
+        var next = state.cues[idx + 1];
+        if (!next){ toast("次のキューがありません"); return; }
+        pushUndo();
+        cue.end = next.end;
+        cue.text = (cue.text + "\n" + next.text).trim();
+        state.cues.splice(idx + 1, 1);
+        renderCues(); saveSoon();
+      } else if (act === "add"){
+        pushUndo();
+        state.cues.splice(idx + 1, 0, { id: nextId++, start: cue.end, end: cue.end + 2000, text: "" });
+        renderCues(); saveSoon();
+      } else if (act === "del"){
+        pushUndo();
+        state.cues.splice(idx, 1);
+        renderCues(); saveSoon();
+      }
+    });
+    list.appendChild(row);
+  });
+  updateStats();
+}
+
+function updateStats(){
+  var flagged = state.cues.filter(function(c){ return isFlagged(c.text); }).length;
+  var last = state.cues.length ? Math.max.apply(null, state.cues.map(function(c){ return c.end; })) : 0;
+  els.stats.textContent = state.cues.length
+    ? "キュー " + state.cues.length + "件 ／ 要確認 " + flagged + "件 ／ 最終字幕 " + fmtClock(last) + " まで"
+    : "";
+}
+
+function loadCues(cues, label){
+  if (!cues.length){ toast("字幕キューが読み取れませんでした"); return; }
+  if (state.cues.length && !confirm("現在の字幕を置き換えますか？（元に戻すで戻せます）")) return;
+  pushUndo();
+  state.cues = withIds(cues);
+  renderCues(); saveSoon();
+  toast(label + "：" + cues.length + "件を読み込みました");
+}
+
+function loadVideoFile(file){
+  if (!file) return;
+  if (els.video.src) URL.revokeObjectURL(els.video.src);
+  els.video.src = URL.createObjectURL(file);
+  els.videoEmpty.style.display = "none";
+  toast("動画を読み込みました：" + file.name);
+}
+function readFileAsText(file, cb){
+  var reader = new FileReader();
+  reader.onload = function(){ cb(String(reader.result || "")); };
+  reader.onerror = function(){ toast("ファイルが読めませんでした"); };
+  reader.readAsText(file);
+}
+function handleFiles(files){
+  Array.prototype.forEach.call(files, function(file){
+    var name = file.name.toLowerCase();
+    if (file.type.indexOf("video/") === 0 || /\.(mp4|webm|mov|m4v|ogv)$/.test(name)){
+      loadVideoFile(file);
+    } else if (name.endsWith(".json")){
+      readFileAsText(file, importProjectJson);
+    } else {
+      readFileAsText(file, function(text){
+        state.name = file.name.replace(/\.srt$/i, "");
+        els.projectName.value = state.name;
+        loadCues(parseSRT(text), file.name);
+      });
+    }
+  });
+}
+function importProjectJson(text){
+  try{
+    var data = JSON.parse(text);
+    if (!data || !Array.isArray(data.cues)) throw new Error("bad format");
+    pushUndo();
+    state.name = data.name || "字幕プロジェクト";
+    state.cues = withIds(data.cues);
+    if (Array.isArray(data.fillers)) state.fillers = data.fillers;
+    if (Array.isArray(data.replacements)) state.replacements = data.replacements;
+    els.projectName.value = state.name;
+    syncSettingsInputs();
+    renderCues(); saveSoon();
+    toast("プロジェクトを読み込みました");
+  }catch(e){
+    toast("プロジェクトJSONとして読み取れませんでした");
+  }
+}
+function syncSettingsInputs(){
+  els.fillerList.value = state.fillers.join("\n");
+  els.replaceList.value = state.replacements.map(function(r){
+    return r.from + " => " + r.to;
+  }).join("\n");
+}
+function readSettingsInputs(){
+  state.fillers = els.fillerList.value.split("\n").map(function(s){ return s.trim(); }).filter(Boolean);
+  state.replacements = els.replaceList.value.split("\n").map(function(line){
+    var m = line.split(/=>|\t/);
+    if (m.length < 2) return null;
+    var from = m[0].trim(), to = m.slice(1).join("=>").trim();
+    return from ? { from: from, to: to } : null;
+  }).filter(Boolean);
+}
+
+function normalizeForFiller(text){
+  return (text || "").replace(/[\s。、．.!！?？…・]/g, "");
+}
+
+function init(){
+  ["video","videoEmpty","overlay","overlayText","rate","overlayToggle","scrollToggle",
+   "timeLabel","stats","cueList","search","flaggedOnly","projectName","undoBtn","redoBtn",
+   "toast","fillerList","replaceList","pasteArea"].forEach(function(id){
+    els[id] = document.getElementById(id);
+  });
+  els.videoFile = document.getElementById("videoFile");
+  els.srtFile = document.getElementById("srtFile");
+  els.jsonFile = document.getElementById("jsonFile");
+
+  // restore autosave
+  try{
+    var saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (saved){
+      state.name = saved.name || state.name;
+      state.cues = withIds(saved.cues || []);
+      if (Array.isArray(saved.fillers)) state.fillers = saved.fillers;
+      if (Array.isArray(saved.replacements)) state.replacements = saved.replacements;
+    }
+  }catch(e){}
+  els.projectName.value = state.name;
+  syncSettingsInputs();
+  renderCues();
+  syncUndoButtons();
+
+  els.videoFile.addEventListener("change", function(){ loadVideoFile(els.videoFile.files[0]); });
+  els.srtFile.addEventListener("change", function(){ handleFiles(els.srtFile.files); });
+  els.jsonFile.addEventListener("change", function(){ handleFiles(els.jsonFile.files); });
+  document.getElementById("sampleBtn").addEventListener("click", function(){
+    state.name = "サンプル";
+    els.projectName.value = state.name;
+    loadCues(parseSRT(SAMPLE_SRT), "サンプルSRT");
+  });
+  document.getElementById("pasteBtn").addEventListener("click", function(){
+    loadCues(parseSRT(els.pasteArea.value), "貼り付けSRT");
+  });
+  els.projectName.addEventListener("change", function(){
+    state.name = els.projectName.value.trim() || "字幕プロジェクト";
+    saveSoon();
+  });
+  document.getElementById("newBtn").addEventListener("click", function(){
+    if (state.cues.length && !confirm("新しいプロジェクトを始めますか？（元に戻すで戻せます）")) return;
+    pushUndo();
+    state.cues = [];
+    state.name = "字幕プロジェクト";
+    els.projectName.value = state.name;
+    renderCues(); saveSoon();
+  });
+  els.undoBtn.addEventListener("click", function(){
+    if (!undoStack.length) return;
+    redoStack.push(snapshot());
+    restore(undoStack.pop());
+    syncUndoButtons();
+  });
+  els.redoBtn.addEventListener("click", function(){
+    if (!redoStack.length) return;
+    undoStack.push(snapshot());
+    restore(redoStack.pop());
+    syncUndoButtons();
+  });
+  document.addEventListener("keydown", function(ev){
+    var tag = (ev.target.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select") return;
+    if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z"){
+      ev.preventDefault();
+      (ev.shiftKey ? els.redoBtn : els.undoBtn).click();
+    }
+  });
+
+  document.getElementById("exportSrtBtn").addEventListener("click", function(){
+    if (!state.cues.length){ toast("書き出す字幕がありません"); return; }
+    download((state.name || "subtitles") + ".srt", serializeSRT(state.cues));
+    toast("SRTを書き出しました");
+  });
+  document.getElementById("exportJsonBtn").addEventListener("click", function(){
+    readSettingsInputs();
+    download((state.name || "subtitle-project") + ".json", JSON.stringify({
+      name: state.name, cues: state.cues,
+      fillers: state.fillers, replacements: state.replacements
+    }, null, 2), "application/json");
+    toast("プロジェクトJSONを保存しました");
+  });
+
+  els.search.addEventListener("input", renderCues);
+  els.flaggedOnly.addEventListener("change", renderCues);
+  document.getElementById("addCueBtn").addEventListener("click", function(){
+    pushUndo();
+    var lastEnd = state.cues.length ? state.cues[state.cues.length - 1].end : 0;
+    state.cues.push({ id: nextId++, start: lastEnd, end: lastEnd + 2000, text: "" });
+    renderCues(); saveSoon();
+  });
+  document.getElementById("sortBtn").addEventListener("click", function(){
+    pushUndo();
+    state.cues.sort(function(a, b){ return a.start - b.start; });
+    renderCues(); saveSoon();
+  });
+
+  els.fillerList.addEventListener("change", function(){ readSettingsInputs(); saveSoon(); });
+  els.replaceList.addEventListener("change", function(){ readSettingsInputs(); saveSoon(); });
+
+  document.getElementById("fillerBtn").addEventListener("click", function(){
+    readSettingsInputs();
+    var set = {};
+    state.fillers.forEach(function(f){ set[normalizeForFiller(f)] = true; });
+    var targets = state.cues.filter(function(c){ return set[normalizeForFiller(c.text)]; });
+    if (!targets.length){ toast("削除対象のフィラーキューはありません"); return; }
+    if (!confirm("相槌・フィラーだけのキュー " + targets.length + "件を削除しますか？")) return;
+    pushUndo();
+    var ids = {};
+    targets.forEach(function(c){ ids[c.id] = true; });
+    state.cues = state.cues.filter(function(c){ return !ids[c.id]; });
+    renderCues(); saveSoon();
+    toast(targets.length + "件を削除しました");
+  });
+  document.getElementById("punctBtn").addEventListener("click", function(){
+    var changed = state.cues.filter(function(c){
+      return c.text.split("\n").some(function(l){ return /[。．.]$/.test(l.trim()); });
+    });
+    if (!changed.length){ toast("文末読点のあるキューはありません"); return; }
+    if (!confirm("文末の読点を " + changed.length + "件のキューから除去しますか？")) return;
+    pushUndo();
+    state.cues.forEach(function(c){
+      c.text = c.text.split("\n").map(function(l){
+        return l.replace(/([。．.])\s*$/, "");
+      }).join("\n");
+    });
+    renderCues(); saveSoon();
+    toast(changed.length + "件を整理しました");
+  });
+  document.getElementById("replaceBtn").addEventListener("click", function(){
+    readSettingsInputs();
+    if (!state.replacements.length){ toast("置換ルールが空です"); return; }
+    var hits = 0, cueCount = 0;
+    state.cues.forEach(function(c){
+      var hit = false;
+      state.replacements.forEach(function(r){
+        var n = c.text.split(r.from).length - 1;
+        if (n > 0){ hits += n; hit = true; }
+      });
+      if (hit) cueCount++;
+    });
+    if (!hits){ toast("置換対象が見つかりませんでした"); return; }
+    if (!confirm(cueCount + "件のキュー、合計" + hits + "か所を置換しますか？")) return;
+    pushUndo();
+    state.cues.forEach(function(c){
+      state.replacements.forEach(function(r){
+        c.text = c.text.split(r.from).join(r.to);
+      });
+    });
+    renderCues(); saveSoon();
+    toast(hits + "か所を置換しました");
+  });
+
+  els.rate.addEventListener("change", function(){
+    els.video.playbackRate = Number(els.rate.value);
+  });
+  els.video.addEventListener("timeupdate", function(){
+    var t = els.video.currentTime * 1000;
+    els.timeLabel.textContent = fmtClock(t);
+    var current = null;
+    for (var i = 0; i < state.cues.length; i++){
+      if (t >= state.cues[i].start && t < state.cues[i].end){ current = state.cues[i]; break; }
+    }
+    var show = current && els.overlayToggle.checked;
+    els.overlayText.hidden = !show;
+    if (show) els.overlayText.textContent = current.text;
+    var newId = current ? current.id : null;
+    if (newId !== activeId){
+      activeId = newId;
+      var rows = els.cueList.querySelectorAll(".cue");
+      rows.forEach(function(row){
+        var on = Number(row.dataset.id) === activeId;
+        row.classList.toggle("active", on);
+        if (on && els.scrollToggle.checked){
+          row.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        }
+      });
+    }
+  });
+  els.overlayToggle.addEventListener("change", function(){
+    if (!els.overlayToggle.checked) els.overlayText.hidden = true;
+  });
+
+  ["dragenter","dragover"].forEach(function(evName){
+    document.addEventListener(evName, function(ev){
+      ev.preventDefault();
+      document.body.classList.add("dragging");
+    });
+  });
+  ["dragleave","drop"].forEach(function(evName){
+    document.addEventListener(evName, function(ev){
+      ev.preventDefault();
+      if (evName === "drop" && ev.dataTransfer) handleFiles(ev.dataTransfer.files);
+      document.body.classList.remove("dragging");
+    });
+  });
+}
+
+if (typeof document !== "undefined"){
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+  else init();
+}
+if (typeof module !== "undefined" && module.exports){
+  module.exports = {
+    parseSRT: parseSRT, serializeSRT: serializeSRT,
+    formatSrtTime: formatSrtTime, parseTimeInput: parseTimeInput,
+    isFlagged: isFlagged, SAMPLE_SRT: SAMPLE_SRT
+  };
+}
+</script>
+</body>
+</html>
