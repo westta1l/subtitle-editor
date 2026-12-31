@@ -16,6 +16,10 @@
   header{background:#111827;color:#fff;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   header h1{font-size:18px;margin:0 12px 0 0}
   header .privacy{font-size:12px;color:#c7cedb}
+  .howto{background:var(--panel);border-bottom:1px solid var(--border);padding:12px 16px}
+  .howto p{margin:0 0 8px;font-size:14px}
+  .howto ol{display:flex;flex-wrap:wrap;gap:8px 22px;margin:0;padding-left:22px;font-size:14px}
+  .howto .note{margin:8px 0 0;color:var(--muted);font-size:13px}
   .toolbar{background:var(--panel);border-bottom:1px solid var(--border);padding:10px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
   button,.btn{appearance:none;border:1px solid var(--border);background:#fff;color:var(--ink);border-radius:8px;padding:7px 12px;font-size:14px;cursor:pointer;display:inline-block}
   button:hover,.btn:hover{border-color:var(--accent);color:var(--accent)}
@@ -67,6 +71,16 @@
   <h1>字幕編集エディタ</h1>
   <span class="privacy">動画もSRTもこの端末の中だけで処理します。サーバーには送信されません</span>
 </header>
+
+<section class="howto">
+  <p><strong>既にあるSRT字幕を、動画を見ながら直すための無料ツールです。</strong></p>
+  <ol>
+    <li>動画ファイルとSRTファイルを読み込む（ドラッグ＆ドロップでもOK）</li>
+    <li>再生しながら字幕の文面やタイミングを直す。字幕をクリックすると動画がその時刻に飛びます</li>
+    <li>「SRTを書き出す」で直した字幕を保存し、YouTube字幕や編集ソフトに取り込む</li>
+  </ol>
+  <p class="note">「えー」「あのー」などのフィラーだけの字幕の一括削除や、表記の一括置換もできます。字幕の自動生成と、字幕を動画に焼き込む機能はありません。まずは「サンプルSRTを読み込む」で試せます。</p>
+</section>
 
 <div class="toolbar">
   <label class="btn">🎬 動画を開く<input type="file" id="videoFile" accept="video/*" hidden></label>
